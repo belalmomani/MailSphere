@@ -17,10 +17,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -139,19 +141,89 @@ private fun TreeRow(
     }
 }
 
+/** Inside a category: the senders (by name) that belong to it. Tap a sender to see its years and months. */
 @Composable
-fun TreeScreen(type: String, key: String, onBack: () -> Unit, onOpenMonth: (String) -> Unit) {
+private fun CategorySenders(cat: String, onOpenTree: (String, String) -> Unit) {
     val ctx = LocalContext.current
-    val catTitle = if (type == "cat") Organizer.byKey(key).title.t() else null
-    var label by remember { mutableStateOf(catTitle ?: key.replaceFirstChar { it.uppercase() }) }
-    LaunchedEffect(type, key) {
-        if (type == "sender" && key.contains('@')) {
-            label = withContext(Dispatchers.IO) { MailDb.get(ctx).senderLabel(key) }
+    var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
+    val selecting = selected.isNotEmpty()
+    BackHandler(enabled = selecting) { selected.clear() }
+    val flow = rememberDeleteFlow { selected.clear() }
+    LaunchedEffect(cat, SyncManager.lastFinished, Deleter.version) {
+        groups = withContext(Dispatchers.IO) { MailDb.get(ctx).groupsInCategory(cat) }
+        loaded = true
+    }
+    val selectedLabel = tr("المجلدات المحددة", "the selected folders")
+    fun toggle(k: String) {
+        if (k in selected) selected.remove(k) else selected.add(k)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                onCancel = { selected.clear() },
+                onSelectAll = { selected.clear(); selected.addAll(groups.map { it.key }) },
+                onDelete = { flow.requestFolders(selected.map { Triple("cs", cat + "|" + it, null) }, selectedLabel) }
+            )
+        }
+        if (loaded && groups.isEmpty()) {
+            EmptyState(Icons.Filled.Folder, tr("لا توجد رسائل", "No messages"), tr("لا توجد جهات في هذا التصنيف بعد.", "No senders in this category yet."))
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(groups) { g ->
+                val name = if (g.key.contains('@')) g.label.ifBlank { g.key } else g.key.replaceFirstChar { it.uppercase() }
+                FolderRow(
+                    g.count, name,
+                    onClick = { if (selecting) toggle(g.key) else onOpenTree("cs", cat + "|" + g.key) },
+                    selected = if (selecting) (g.key in selected) else null,
+                    onLongClick = { toggle(g.key) }
+                ) {
+                    Avatar(name.firstOrNull()?.uppercase() ?: "?", Color(0xFF3B82F6), 40.dp)
+                }
+            }
         }
     }
+    flow.Dialogs()
+}
+
+@Composable
+fun TreeScreen(type: String, key: String, onBack: () -> Unit, onOpenTree: (String, String) -> Unit, onOpenMonth: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val catTitle = if (type == "cat") Organizer.byKey(key).title.t() else null
+    val senderKey = if (type == "cs") key.substringAfter('|') else key
+    var label by remember { mutableStateOf(catTitle ?: senderKey.replaceFirstChar { it.uppercase() }) }
+    LaunchedEffect(type, key) {
+        if ((type == "sender" || type == "cs") && senderKey.contains('@')) {
+            label = withContext(Dispatchers.IO) { MailDb.get(ctx).senderLabel(senderKey) }
+        }
+    }
+    val subtitle = when (type) {
+        "cat" -> tr("الجهات في هذا التصنيف — اضغط مطولًا للتحديد", "Senders in this category — long-press to select")
+        "cs" -> Organizer.byKey(key.substringBefore('|')).title.t() + " — " + tr("السنوات والأشهر", "years and months")
+        else -> tr("السنوات والأشهر — اضغط مطولًا لتحديد سنة أو شهر", "Years and months — long-press to select a year or month")
+    }
+    var showMove by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().screenInsets(bottom = true)) {
-        ScreenHeader(label, tr("السنوات والأشهر — اضغط مطولًا لتحديد سنة أو شهر", "Years and months — long-press to select a year or month"), onBack)
-        YearMonthTree(type, key, label, onOpenMonth)
+        ScreenHeader(label, subtitle, onBack)
+        if (type != "cat") {
+            TextButton(onClick = { showMove = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(tr("نقل هذه الجهة إلى تصنيف آخر", "Move this sender to another category"))
+            }
+        }
+        if (type == "cat") CategorySenders(key, onOpenTree) else YearMonthTree(type, key, label, onOpenMonth)
+    }
+    if (showMove) {
+        MoveSenderDialog(
+            skey = senderKey,
+            onDismiss = { showMove = false },
+            onMoved = {
+                showMove = false
+                if (type == "cs") onBack()
+            }
+        )
     }
 }
 

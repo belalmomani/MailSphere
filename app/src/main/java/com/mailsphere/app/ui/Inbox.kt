@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,10 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.ComposeDraft
+import com.mailsphere.app.data.Deleter
 import com.mailsphere.app.data.DemoData
 import com.mailsphere.app.data.DemoMail
-import com.mailsphere.app.data.Deleter
 import com.mailsphere.app.data.ImapClient
+import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.OAuth
 import com.mailsphere.app.data.toDemoMail
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +53,9 @@ fun InboxScreen(onOpenSearch: () -> Unit, onOpenMessage: (String, Long) -> Unit,
     var real by remember { mutableStateOf<List<DemoMail>>(emptyList()) }
     var partial by remember { mutableStateOf<String?>(null) }
     var follow by remember { mutableStateOf<List<DemoMail>>(emptyList()) }
+    var forced by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var ruleKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var dbImportant by remember { mutableStateOf<List<DemoMail>>(emptyList()) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     val selected = remember { mutableStateListOf<String>() }
     val selecting = selected.isNotEmpty()
@@ -87,17 +92,37 @@ fun InboxScreen(onOpenSearch: () -> Unit, onOpenMessage: (String, Long) -> Unit,
     }
 
     LaunchedEffect(filter, refreshKey, Deleter.version) {
-        if (filter == 3 && !isDemo) {
-            follow = withContext(Dispatchers.IO) { com.mailsphere.app.data.MailDb.get(ctx).followUps().map { it.toDemoMail() } }
+        if (!isDemo) {
+            withContext(Dispatchers.IO) {
+                val db = MailDb.get(ctx)
+                forced = db.allForced()
+                ruleKeys = db.ruleKeys()
+                if (filter == 3) follow = db.followUps().map { it.toDemoMail() }
+                if (filter == 1) dbImportant = db.importantMessages().map { it.toDemoMail() }
+            }
         }
     }
 
-    val base = if (isDemo) DemoData.mails else if (filter == 3) follow else real
+    // A message is important if flagged important, or its sender has a rule, unless excluded individually.
+    fun impOf(m: DemoMail): Boolean {
+        if (isDemo) return m.important
+        return when (forced[(m.account ?: "") + "|" + m.uid]) {
+            1 -> true
+            0 -> false
+            else -> ((m.account ?: "") + "|" + m.skey) in ruleKeys
+        }
+    }
+
+    val base = when {
+        isDemo -> DemoData.mails
+        filter == 3 -> follow
+        filter == 1 -> (real.filter { impOf(it) } + dbImportant).distinctBy { (it.account ?: "") + "|" + it.uid }
+        else -> real
+    }
     val shown = base.filter {
         when (filter) {
-            1 -> it.important
+            1 -> if (isDemo) it.important else true
             2 -> it.unread > 0
-            3 -> true
             else -> true
         }
     }
@@ -165,14 +190,14 @@ fun InboxScreen(onOpenSearch: () -> Unit, onOpenMessage: (String, Long) -> Unit,
                 shown.isEmpty() -> EmptyState(
                     Icons.Filled.Email,
                     tr("لا توجد رسائل هنا", "No messages here"),
-                    tr("لا توجد رسائل مطابقة. لوضع رسالة هنا افتحها واضغط «للمتابعة».", "No matching messages. To add one here, open it and tap “Follow up”.")
+                    tr("لا توجد رسائل مطابقة. لوضع رسالة هنا في «المتابعة» افتحها واضغط «للمتابعة».", "No matching messages. To add one to “Follow-up”, open it and tap “Follow up”.")
                 )
                 else -> LazyColumn {
                     items(shown) { mail ->
                         val k = keyOf(mail)
                         val canAct = !isDemo && mail.account != null
                         MailRow(
-                            mail, dotOnly = !isDemo,
+                            mail, dotOnly = !isDemo, important = impOf(mail),
                             onClick = when {
                                 !canAct -> null
                                 selecting -> ({ toggle(k) })
@@ -203,7 +228,8 @@ fun MailRow(
     dotOnly: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    selected: Boolean? = null
+    selected: Boolean? = null,
+    important: Boolean = false
 ) {
     Row(
         Modifier.fillMaxWidth()
@@ -232,6 +258,10 @@ fun MailRow(
                     fontWeight = if (mail.unread > 0) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.weight(1f)
                 )
+                if (important) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Filled.Star, tr("مهمة", "Important"), tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                }
                 if (mail.unread > 0) {
                     Spacer(Modifier.width(8.dp))
                     if (dotOnly) {

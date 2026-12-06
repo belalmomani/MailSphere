@@ -1,12 +1,18 @@
 package com.mailsphere.app.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.webkit.MimeTypeMap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -17,18 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.AttRow
 import com.mailsphere.app.data.AttachmentScanner
 import com.mailsphere.app.data.Deleter
+import com.mailsphere.app.data.DemoData
+import com.mailsphere.app.data.FileKind
 import com.mailsphere.app.data.ImapClient
 import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.OAuth
@@ -38,12 +43,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.clickable
-import com.mailsphere.app.data.DemoData
-import com.mailsphere.app.data.FileKind
+
+@Composable
+fun VaultScreen() {
+    val ctx = LocalContext.current
+    val hasAccounts = remember { AccountStore.list(ctx).isNotEmpty() }
+    if (hasAccounts) RealVault() else DemoVault()
+}
 
 @Composable
 private fun DemoVault() {
@@ -98,13 +104,6 @@ private fun DemoVault() {
             }
         }
     }
-}
-
-@Composable
-fun VaultScreen() {
-    val ctx = LocalContext.current
-    val hasAccounts = remember { AccountStore.list(ctx).isNotEmpty() }
-    if (hasAccounts) RealVault() else DemoVault()
 }
 
 private fun fmtSize(b: Long): String = when {

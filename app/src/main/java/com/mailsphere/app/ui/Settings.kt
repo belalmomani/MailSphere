@@ -6,8 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.content.ContextCompat
-import com.mailsphere.app.notify.NotifyManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,22 +13,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.mailsphere.app.data.AccountStore
-import com.mailsphere.app.data.MailDb
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import com.mailsphere.app.ads.AdsConfig
+import com.mailsphere.app.data.AccountStore
+import com.mailsphere.app.data.MailDb
+import com.mailsphere.app.notify.NotifyManager
+
+private const val PRIVACY_URL = "https://belalmomani.github.io/GitHubPages/privacy.html"
 
 @Composable
 fun SettingsScreen(
@@ -38,10 +37,12 @@ fun SettingsScreen(
     onThemeMode: (Int) -> Unit,
     onAddAccount: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenOrganize: () -> Unit
+    onOpenOrganize: () -> Unit,
+    onOpenImportant: () -> Unit
 ) {
     val isAr = LocalConfiguration.current.locales[0].language == "ar"
     val ctx = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val version = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
 
     val adsText = when {
@@ -52,6 +53,15 @@ fun SettingsScreen(
 
     var accounts by remember { mutableStateOf(AccountStore.list(ctx)) }
     var toRemove by remember { mutableStateOf<String?>(null) }
+    var notify by remember { mutableStateOf(NotifyManager.isEnabled(ctx)) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            NotifyManager.enable(ctx)
+            notify = true
+        } else {
+            notify = false
+        }
+    }
 
     Column(Modifier.fillMaxSize().screenInsets().verticalScroll(rememberScrollState())) {
         ScreenHeader(tr("الإعدادات", "Settings"))
@@ -59,10 +69,11 @@ fun SettingsScreen(
         SectionLabel(tr("الحسابات والأدوات", "Accounts & tools"))
         SettingRow(Icons.Filled.Add, tr("إضافة حساب بريد", "Add email account"), tr("Gmail وYahoo وiCloud أو أي خادم IMAP", "Gmail, Yahoo, iCloud or any IMAP server"), onAddAccount)
         accounts.forEach { a ->
-            SettingRow(Icons.Filled.Email, a.email, tr("حساب متصل — اضغط للإزالة", "Connected — tap to remove")) { toRemove = a.email }
+            SettingRow(Icons.Filled.Email, a.email, tr("حساب متصل — اضغط لتسجيل الخروج", "Connected — tap to sign out")) { toRemove = a.email }
         }
         SettingRow(Icons.Filled.Search, tr("البحث المتقدم", "Advanced search"), null, onOpenSearch)
-        SettingRow(Icons.Filled.AutoAwesome, tr("رتّب بريدي بالكامل", "Organize my whole mail"), tr("محاكاة تجريبية", "Simulation"), onOpenOrganize)
+        SettingRow(Icons.Filled.AutoAwesome, tr("رتّب بريدي بالكامل", "Organize my whole mail"), null, onOpenOrganize)
+        SettingRow(Icons.Filled.Star, tr("المرسلون المهمون", "Important senders"), tr("قواعد: مرسلون تُعدّ رسائلهم مهمة دائمًا", "Rules: senders whose messages are always important"), onOpenImportant)
 
         SectionLabel(tr("اللغة", "Language"))
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,15 +89,6 @@ fun SettingsScreen(
         }
 
         SectionLabel(tr("الإشعارات", "Notifications"))
-        var notify by remember { mutableStateOf(NotifyManager.isEnabled(ctx)) }
-        val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                NotifyManager.enable(ctx)
-                notify = true
-            } else {
-                notify = false
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr("إشعارات البريد الجديد", "New-mail notifications"), fontWeight = FontWeight.SemiBold)
@@ -116,6 +118,9 @@ fun SettingsScreen(
         SectionLabel(tr("الخصوصية والإعلانات", "Privacy & ads"))
         SettingRow(Icons.Filled.Lock, tr("الخصوصية", "Privacy"),
             tr("بيانات الدخول مشفّرة على جهازك فقط. حزمة الإعلانات (Start.io) قد تستخدم معرّف الإعلانات.", "Credentials are encrypted on your device only. The ads SDK (Start.io) may use the advertising ID."), null)
+        SettingRow(Icons.Filled.Lock, tr("سياسة الخصوصية", "Privacy policy"), "belalmomani.github.io/GitHubPages/privacy.html") {
+            uriHandler.openUri(PRIVACY_URL)
+        }
         SettingRow(Icons.Filled.Campaign, tr("الإعلانات", "Ads"), adsText, null)
 
         SectionLabel(tr("حول", "About"))
@@ -126,10 +131,35 @@ fun SettingsScreen(
     toRemove?.let { email ->
         AlertDialog(
             onDismissRequest = { toRemove = null },
-            title = { Text(tr("إزالة الحساب؟", "Remove account?")) },
-            text = { Text(email + "\n" + tr("ستُحذف بيانات الدخول من هذا الجهاز. لن تُحذف أي رسائل من خادم بريدك.", "Credentials will be deleted from this device. No messages are deleted from your mail server.")) },
+            title = { Text(tr("تسجيل الخروج من الحساب؟", "Sign out of this account?")) },
+            text = {
+                Column {
+                    Text(
+                        email + "\n" + tr(
+                            "يُحذف تسجيل دخولك من هذا الجهاز فقط. يبقى ترتيب بريدك محفوظًا، فإذا سجّلت الدخول بالحساب نفسه رجع كل شيء كما كان. لا يُحذف أي شيء من خادم بريدك.",
+                            "Your sign-in is removed from this device only. Your organized mail stays saved, so signing in again with the same account restores everything. Nothing is deleted from your mail server."
+                        )
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = {
+                        AccountStore.remove(ctx, email)
+                        MailDb.get(ctx).deleteAccount(email)
+                        accounts = AccountStore.list(ctx)
+                        toRemove = null
+                    }) {
+                        Text(
+                            tr("حذف بيانات هذا الحساب من الجهاز أيضًا", "Also delete this account's data from this device"),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { AccountStore.remove(ctx, email); MailDb.get(ctx).deleteAccount(email); accounts = AccountStore.list(ctx); toRemove = null }) { Text(tr("إزالة", "Remove")) }
+                TextButton(onClick = {
+                    AccountStore.remove(ctx, email)
+                    accounts = AccountStore.list(ctx)
+                    toRemove = null
+                }) { Text(tr("تسجيل الخروج", "Sign out")) }
             },
             dismissButton = { TextButton(onClick = { toRemove = null }) { Text(tr("إلغاء", "Cancel")) } }
         )

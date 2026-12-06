@@ -126,6 +126,13 @@ fun ErrorState(message: String, onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
             )
         }
+        if (message.contains("Account not found", ignoreCase = true)) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                tr("هذا الحساب مسجَّل الخروج منه. سجّل الدخول إليه من «المزيد ← إضافة حساب بريد».", "You are signed out of this account. Sign in from More → Add email account."),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+            )
+        }
         Spacer(Modifier.height(16.dp))
         Button(onClick = onRetry) { Text(tr("إعادة المحاولة", "Retry")) }
     }

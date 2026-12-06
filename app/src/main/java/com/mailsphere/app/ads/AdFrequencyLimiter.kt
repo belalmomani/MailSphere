@@ -9,7 +9,7 @@ import java.util.Locale
 object AdsConfig {
     /** Master switch: false = SDK is never initialized and no ad is ever shown. */
     const val ADS_ENABLED = true
-    /** true = Start.io TEST ads (use while testing; set to false for real ads). */
+    /** true = Start.io TEST ads (use while testing; set to false for real ads in the final release build). */
     const val TEST_MODE = true
     /** Max ad impressions per device per day (not simultaneous ads). */
     const val MAX_IMPRESSIONS_PER_DAY = 3

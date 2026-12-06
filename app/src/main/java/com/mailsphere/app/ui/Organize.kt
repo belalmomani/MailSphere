@@ -14,18 +14,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.platform.LocalContext
 import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.SyncManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun DemoOrganize(onBack: () -> Unit) {
@@ -85,8 +83,8 @@ private fun DemoOrganize(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                tr("هذه شاشة تجريبية: التنظيم الفعلي سيُنفَّذ في مرحلة لاحقة. ولن يُحذف أي شيء دون تأكيد منك.",
-                    "This is a preview screen: real organizing comes in a later phase. Nothing will ever be deleted without your confirmation."),
+                tr("هذه شاشة تجريبية: التنظيم الفعلي يعمل بعد إضافة حساب. ولن يُحذف أي شيء دون تأكيد منك.",
+                    "This is a preview screen: real organizing works after you add an account. Nothing will ever be deleted without your confirmation."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** Bilingual text (Arabic / English). */
 data class Bi(val ar: String, val en: String)
 
-/** DEMO DATA ONLY — no real mail is connected. */
+/** DEMO DATA ONLY (before any account is connected). Also used as the row model for real messages. */
 data class DemoMail(
     val sender: String,
     val subject: Bi,
@@ -18,7 +18,9 @@ data class DemoMail(
     val color: Color,
     val important: Boolean = false,
     val account: String? = null,
-    val uid: Long = 0
+    val uid: Long = 0,
+    val folder: String = "INBOX",
+    val skey: String = ""
 )
 
 data class DemoCategory(val icon: ImageVector, val title: Bi, val count: Int, val color: Color)

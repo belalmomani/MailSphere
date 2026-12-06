@@ -24,6 +24,11 @@ object Deleter {
 
     private const val CHUNK = 200
 
+    /** Tells screens that depend on [version] to reload (used after importance / category changes). */
+    fun touch() {
+        version += 1
+    }
+
     /** Returns null on full success, otherwise a readable error summary (already-moved messages stay moved). */
     suspend fun delete(ctx: Context, targets: List<Pair<String, Long>>): String? = withContext(Dispatchers.IO) {
         val app = ctx.applicationContext

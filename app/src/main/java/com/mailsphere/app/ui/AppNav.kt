@@ -1,8 +1,8 @@
 package com.mailsphere.app.ui
 
 import android.app.Activity
+import android.net.Uri
 import androidx.activity.compose.BackHandler
-import com.mailsphere.app.ads.AdManager
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,15 +22,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import android.net.Uri
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.mailsphere.app.ads.AdManager
+import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.Bi
 
 private data class Tab(val route: String, val icon: ImageVector, val label: Bi)
@@ -88,7 +90,12 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
     ) { padding ->
         NavHost(nav, startDestination = "splash", modifier = Modifier.padding(padding)) {
             composable("splash") {
-                SplashScreen { nav.navigate("welcome") { popUpTo("splash") { inclusive = true } } }
+                val ctx = LocalContext.current
+                SplashScreen {
+                    // A saved account goes straight to the inbox; otherwise show the welcome / add-account screen.
+                    val target = if (AccountStore.list(ctx).isNotEmpty()) "inbox" else "welcome"
+                    nav.navigate(target) { popUpTo("splash") { inclusive = true } }
+                }
             }
             composable("welcome") {
                 WelcomeScreen(
@@ -106,15 +113,17 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                 )
             }
             composable(
-                "message/{email}/{uid}",
+                "message/{email}/{uid}?folder={folder}",
                 arguments = listOf(
                     navArgument("email") { type = NavType.StringType },
-                    navArgument("uid") { type = NavType.LongType }
+                    navArgument("uid") { type = NavType.LongType },
+                    navArgument("folder") { type = NavType.StringType; defaultValue = "INBOX" }
                 )
-            ) { entry ->
+            ) { entry2 ->
                 MessageScreen(
-                    email = entry.arguments?.getString("email") ?: "",
-                    uid = entry.arguments?.getLong("uid") ?: 0L,
+                    email = entry2.arguments?.getString("email") ?: "",
+                    uid = entry2.arguments?.getLong("uid") ?: 0L,
+                    folder = entry2.arguments?.getString("folder") ?: "INBOX",
                     onBack = { nav.popBackStack() },
                     onCompose = { nav.navigate("compose") }
                 )
@@ -134,7 +143,22 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                 FoldersScreen(
                     onOpenTree = { type, key -> nav.navigate("tree/" + type + "/" + Uri.encode(key)) },
                     onOpenMonth = { type, key, ym -> nav.navigate("msgs/" + type + "/" + Uri.encode(key) + "/" + ym) },
-                    onOpenOrganize = { nav.navigate("organize") }
+                    onOpenOrganize = { nav.navigate("organize") },
+                    onOpenBox = { e, f -> nav.navigate("box/" + Uri.encode(e) + "/" + Uri.encode(f)) }
+                )
+            }
+            composable(
+                "box/{email}/{folder}",
+                arguments = listOf(
+                    navArgument("email") { type = NavType.StringType },
+                    navArgument("folder") { type = NavType.StringType }
+                )
+            ) { entry2 ->
+                MailboxScreen(
+                    email = entry2.arguments?.getString("email") ?: "",
+                    folder = entry2.arguments?.getString("folder") ?: "INBOX",
+                    onBack = { nav.popBackStack() },
+                    onOpenMessage = { e, u, f -> nav.navigate("message/" + Uri.encode(e) + "/" + u + "?folder=" + Uri.encode(f)) }
                 )
             }
             composable(
@@ -143,12 +167,13 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                     navArgument("type") { type = NavType.StringType },
                     navArgument("key") { type = NavType.StringType }
                 )
-            ) { entry ->
-                val t = entry.arguments?.getString("type") ?: ""
-                val k = entry.arguments?.getString("key") ?: ""
+            ) { entry2 ->
+                val t = entry2.arguments?.getString("type") ?: ""
+                val k = entry2.arguments?.getString("key") ?: ""
                 TreeScreen(
                     type = t, key = k,
                     onBack = { nav.popBackStack() },
+                    onOpenTree = { t2, k2 -> nav.navigate("tree/" + t2 + "/" + Uri.encode(k2)) },
                     onOpenMonth = { ym -> nav.navigate("msgs/" + t + "/" + Uri.encode(k) + "/" + ym) }
                 )
             }
@@ -159,11 +184,11 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                     navArgument("key") { type = NavType.StringType },
                     navArgument("ym") { type = NavType.StringType }
                 )
-            ) { entry ->
+            ) { entry2 ->
                 MonthMessagesScreen(
-                    type = entry.arguments?.getString("type") ?: "",
-                    key = entry.arguments?.getString("key") ?: "",
-                    ym = entry.arguments?.getString("ym") ?: "",
+                    type = entry2.arguments?.getString("type") ?: "",
+                    key = entry2.arguments?.getString("key") ?: "",
+                    ym = entry2.arguments?.getString("ym") ?: "",
                     onBack = { nav.popBackStack() },
                     onOpenMessage = { e, u -> nav.navigate("message/" + Uri.encode(e) + "/" + u) }
                 )
@@ -195,9 +220,11 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                     onThemeMode = onThemeMode,
                     onAddAccount = { nav.navigate("addaccount") },
                     onOpenSearch = { nav.navigate("search") },
-                    onOpenOrganize = { nav.navigate("organize") }
+                    onOpenOrganize = { nav.navigate("organize") },
+                    onOpenImportant = { nav.navigate("important") }
                 )
             }
+            composable("important") { ImportantSendersScreen(onBack = { nav.popBackStack() }) }
         }
     }
 }

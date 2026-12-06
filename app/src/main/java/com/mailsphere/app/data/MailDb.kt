@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * Local index of message HEADERS only (sender, subject, date, unread flag) in app-private storage.
  * Message bodies are never stored. Rows are removed when the account is removed.
  */
-class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_index.db", null, 3) {
+class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_index.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -21,6 +21,14 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
         db.execSQL("CREATE INDEX idx_ym ON messages(ym)")
         createAttachments(db)
         createFollowups(db)
+        createImportance(db)
+    }
+
+    private fun createImportance(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE rules (account TEXT NOT NULL, skey TEXT NOT NULL, label TEXT, PRIMARY KEY(account, skey))")
+        db.execSQL("CREATE TABLE flags (account TEXT NOT NULL, uid INTEGER NOT NULL, imp INTEGER NOT NULL, PRIMARY KEY(account, uid))")
+        db.execSQL("CREATE TABLE catmap (skey TEXT PRIMARY KEY, cat TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE customcats (ckey TEXT PRIMARY KEY, title TEXT NOT NULL)")
     }
 
     private fun createFollowups(db: SQLiteDatabase) {
@@ -44,9 +52,34 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
             createAttachments(db)
         }
         if (oldVersion < 3) createFollowups(db)
+        if (oldVersion < 4) createImportance(db)
     }
 
     private fun col(type: String) = if (type == "cat") "cat" else "skey"
+
+    /**
+     * WHERE fragment + args for a folder. type "sender" (key = sender key), "cat" (key = category),
+     * "cs" (key = "category|senderKey"), key "_" = everything (null).
+     */
+    private fun filterFor(type: String, key: String): Pair<String, List<String>>? = when {
+        key == "_" -> null
+        type == "cs" -> {
+            val i = key.indexOf('|')
+            "cat=? AND skey=?" to listOf(key.substring(0, i), key.substring(i + 1))
+        }
+        else -> "${col(type)}=?" to listOf(key)
+    }
+
+    /** Senders inside one category, biggest first. */
+    fun groupsInCategory(cat: String): List<Group> =
+        readableDatabase.rawQuery(
+            "SELECT skey, MAX(sender), COUNT(*), SUM(unread) FROM messages WHERE cat=? GROUP BY skey ORDER BY COUNT(*) DESC",
+            arrayOf(cat)
+        ).use {
+            val out = mutableListOf<Group>()
+            while (it.moveToNext()) out.add(Group(it.getString(0) ?: "", it.getString(1) ?: "", it.getInt(2), it.getInt(3)))
+            out
+        }
 
     fun maxUid(account: String): Long =
         readableDatabase.rawQuery("SELECT MAX(uid) FROM messages WHERE account=?", arrayOf(account)).use {
@@ -84,6 +117,8 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
         writableDatabase.delete("messages", "account=?", arrayOf(account))
         writableDatabase.delete("attachments", "account=?", arrayOf(account))
         writableDatabase.delete("followups", "account=?", arrayOf(account))
+        writableDatabase.delete("flags", "account=?", arrayOf(account))
+        writableDatabase.delete("rules", "account=?", arrayOf(account))
     }
 
     /** [total messages, distinct senders, distinct years] */
@@ -113,9 +148,9 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
 
     /** Counts per year-month, newest first. key "_" = all messages. */
     fun monthCounts(type: String, key: String): List<Group> {
-        val all = key == "_"
-        val sql = "SELECT ym, COUNT(*), SUM(unread) FROM messages " + (if (all) "" else "WHERE ${col(type)}=? ") + "GROUP BY ym ORDER BY ym DESC"
-        return readableDatabase.rawQuery(sql, if (all) null else arrayOf(key)).use {
+        val f = filterFor(type, key)
+        val sql = "SELECT ym, COUNT(*), SUM(unread) FROM messages " + (if (f == null) "" else "WHERE ${f.first} ") + "GROUP BY ym ORDER BY ym DESC"
+        return readableDatabase.rawQuery(sql, f?.second?.toTypedArray()).use {
             val out = mutableListOf<Group>()
             while (it.moveToNext()) out.add(Group(it.getString(0) ?: "0000-00", it.getString(0) ?: "", it.getInt(1), it.getInt(2)))
             out
@@ -126,9 +161,9 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
     fun targets(type: String, key: String, period: String?): List<Pair<String, Long>> {
         val where = mutableListOf<String>()
         val args = mutableListOf<String>()
-        if (key != "_") {
-            where.add("${col(type)}=?")
-            args.add(key)
+        filterFor(type, key)?.let {
+            where.add(it.first)
+            args.addAll(it.second)
         }
         if (period != null) {
             where.add(if (period.length == 4) "y=?" else "ym=?")
@@ -150,11 +185,126 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
                 db.delete("messages", "account=? AND uid=?", arrayOf(account, u.toString()))
                 db.delete("attachments", "account=? AND uid=?", arrayOf(account, u.toString()))
                 db.delete("followups", "account=? AND uid=?", arrayOf(account, u.toString()))
+                db.delete("flags", "account=? AND uid=?", arrayOf(account, u.toString()))
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+    }
+
+    // ---------- importance: rules per sender (per account) and per-message exceptions ----------
+
+    fun importantRules(): List<Triple<String, String, String>> =
+        readableDatabase.rawQuery("SELECT account, skey, label FROM rules ORDER BY label", null).use {
+            val out = mutableListOf<Triple<String, String, String>>()
+            while (it.moveToNext()) out.add(Triple(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: ""))
+            out
+        }
+
+    /** Set of "account|senderKey" for every important-sender rule. */
+    fun ruleKeys(): Set<String> =
+        readableDatabase.rawQuery("SELECT account, skey FROM rules", null).use {
+            val out = HashSet<String>()
+            while (it.moveToNext()) out.add((it.getString(0) ?: "") + "|" + (it.getString(1) ?: ""))
+            out
+        }
+
+    fun isRule(account: String, skey: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM rules WHERE account=? AND skey=?", arrayOf(account, skey)).use { it.moveToFirst() }
+
+    fun setRule(account: String, skey: String, label: String, on: Boolean) {
+        if (on) {
+            val cv = ContentValues().apply { put("account", account); put("skey", skey); put("label", label) }
+            writableDatabase.insertWithOnConflict("rules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        } else {
+            writableDatabase.delete("rules", "account=? AND skey=?", arrayOf(account, skey))
+        }
+    }
+
+    /** 1 = this message is important, 0 = this message is NOT important (exception to a sender rule), null = follow the rule. */
+    fun forcedFlag(account: String, uid: Long): Int? =
+        readableDatabase.rawQuery("SELECT imp FROM flags WHERE account=? AND uid=?", arrayOf(account, uid.toString())).use {
+            if (it.moveToFirst()) it.getInt(0) else null
+        }
+
+    fun setForced(account: String, uid: Long, value: Int?) {
+        if (value == null) {
+            writableDatabase.delete("flags", "account=? AND uid=?", arrayOf(account, uid.toString()))
+        } else {
+            val cv = ContentValues().apply { put("account", account); put("uid", uid); put("imp", value) }
+            writableDatabase.insertWithOnConflict("flags", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+    }
+
+    /** "account|uid" -> 1 or 0 */
+    fun allForced(): Map<String, Int> =
+        readableDatabase.rawQuery("SELECT account, uid, imp FROM flags", null).use {
+            val out = HashMap<String, Int>()
+            while (it.moveToNext()) out[(it.getString(0) ?: "") + "|" + it.getLong(1)] = it.getInt(2)
+            out
+        }
+
+    /** Indexed messages that are important (flagged important, or from an important sender and not excluded), newest first. */
+    fun importantMessages(limit: Int = 500): List<MailItem> {
+        val sql = "SELECT m.account, m.uid, m.sender, m.address, m.subject, m.date, m.unread FROM messages m WHERE " +
+            "EXISTS (SELECT 1 FROM flags f WHERE f.account=m.account AND f.uid=m.uid AND f.imp=1) OR " +
+            "(EXISTS (SELECT 1 FROM rules r WHERE r.account=m.account AND r.skey=m.skey) AND " +
+            "NOT EXISTS (SELECT 1 FROM flags f2 WHERE f2.account=m.account AND f2.uid=m.uid AND f2.imp=0)) " +
+            "ORDER BY m.date DESC LIMIT $limit"
+        return readableDatabase.rawQuery(sql, null).use {
+            val out = mutableListOf<MailItem>()
+            while (it.moveToNext()) {
+                val millis = it.getLong(5)
+                out.add(
+                    MailItem(
+                        sender = it.getString(2) ?: "", subject = it.getString(4) ?: "", dateMillis = millis,
+                        unread = it.getInt(6) == 1, time = formatShortDate(millis),
+                        uid = it.getLong(1), account = it.getString(0) ?: "", senderAddress = it.getString(3) ?: ""
+                    )
+                )
+            }
+            out
+        }
+    }
+
+    // ---------- category choices (move a sender, custom categories) ----------
+
+    fun loadOrganizerSettings() {
+        val ov = HashMap<String, String>()
+        readableDatabase.rawQuery("SELECT skey, cat FROM catmap", null).use {
+            while (it.moveToNext()) ov[it.getString(0) ?: ""] = it.getString(1) ?: ""
+        }
+        val cu = LinkedHashMap<String, String>()
+        readableDatabase.rawQuery("SELECT ckey, title FROM customcats ORDER BY title", null).use {
+            while (it.moveToNext()) cu[it.getString(0) ?: ""] = it.getString(1) ?: ""
+        }
+        Organizer.overrides = ov
+        Organizer.custom = cu
+    }
+
+    /** Moves every message (current and future) of a sender key to a category. */
+    fun moveSender(skey: String, cat: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val cv = ContentValues().apply { put("skey", skey); put("cat", cat) }
+            db.insertWithOnConflict("catmap", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            val cv2 = ContentValues().apply { put("cat", cat) }
+            db.update("messages", cv2, "skey=?", arrayOf(skey))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        loadOrganizerSettings()
+    }
+
+    fun addCustomCategory(title: String): String {
+        val key = "c_" + System.currentTimeMillis().toString(36)
+        val cv = ContentValues().apply { put("ckey", key); put("title", title) }
+        writableDatabase.insertWithOnConflict("customcats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        loadOrganizerSettings()
+        return key
     }
 
     // ---------- follow-ups ("needs a reply") ----------
@@ -293,10 +443,10 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
     }
 
     fun messages(type: String, key: String, ym: String, limit: Int = 1500): List<MailItem> {
-        val all = key == "_"
+        val f = filterFor(type, key)
         val sql = "SELECT account, uid, sender, address, subject, date, unread FROM messages WHERE " +
-            (if (all) "" else "${col(type)}=? AND ") + "ym=? ORDER BY date DESC LIMIT $limit"
-        val args = if (all) arrayOf(ym) else arrayOf(key, ym)
+            (if (f == null) "" else f.first + " AND ") + "ym=? ORDER BY date DESC LIMIT $limit"
+        val args = ((f?.second ?: emptyList()) + ym).toTypedArray()
         return readableDatabase.rawQuery(sql, args).use {
             val out = mutableListOf<MailItem>()
             while (it.moveToNext()) {
@@ -316,6 +466,6 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
     companion object {
         @Volatile private var inst: MailDb? = null
         fun get(ctx: Context): MailDb =
-            inst ?: synchronized(this) { inst ?: MailDb(ctx.applicationContext).also { inst = it } }
+            inst ?: synchronized(this) { inst ?: MailDb(ctx.applicationContext).also { inst = it; it.loadOrganizerSettings() } }
     }
 }

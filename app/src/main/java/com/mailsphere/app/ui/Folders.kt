@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,8 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mailsphere.app.data.AccountStore
-import com.mailsphere.app.data.DemoData
 import com.mailsphere.app.data.Deleter
+import com.mailsphere.app.data.DemoData
 import com.mailsphere.app.data.Group
 import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.Organizer
@@ -39,18 +38,20 @@ import kotlinx.coroutines.withContext
 fun FoldersScreen(
     onOpenTree: (String, String) -> Unit,
     onOpenMonth: (String, String, String) -> Unit,
-    onOpenOrganize: () -> Unit
+    onOpenOrganize: () -> Unit,
+    onOpenBox: (String, String) -> Unit
 ) {
     val ctx = LocalContext.current
     val isDemo = remember { AccountStore.list(ctx).isEmpty() }
-    if (isDemo) DemoFolders() else RealFolders(onOpenTree, onOpenMonth, onOpenOrganize)
+    if (isDemo) DemoFolders() else RealFolders(onOpenTree, onOpenMonth, onOpenOrganize, onOpenBox)
 }
 
 @Composable
 private fun RealFolders(
     onOpenTree: (String, String) -> Unit,
     onOpenMonth: (String, String, String) -> Unit,
-    onOpenOrganize: () -> Unit
+    onOpenOrganize: () -> Unit,
+    onOpenBox: (String, String) -> Unit
 ) {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -69,7 +70,7 @@ private fun RealFolders(
             total = db.count()
         }
     }
-    val tabs = listOf(tr("الجهات", "Senders"), tr("التصنيفات", "Categories"), tr("التواريخ", "Dates"))
+    val tabs = listOf(tr("الجهات", "Senders"), tr("التصنيفات", "Categories"), tr("التواريخ", "Dates"), tr("صناديق البريد", "Mailboxes"))
     val selectedFoldersLabel = tr("المجلدات المحددة", "the selected folders")
 
     Column(Modifier.fillMaxSize().screenInsets()) {
@@ -107,7 +108,12 @@ private fun RealFolders(
                 IconButton(onClick = { SyncManager.start(ctx) }) { Icon(Icons.Filled.Refresh, tr("تحديث", "Update")) }
             }
         }
-        if (total == 0 && !SyncManager.running) {
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(tabs.size) { i -> FilterChip(selected = tab == i, onClick = { tab = i; selected.clear() }, label = { Text(tabs[i]) }) }
+        }
+        if (tab == 3) {
+            MailboxesList(onOpenBox)
+        } else if (total == 0 && !SyncManager.running) {
             EmptyState(Icons.Filled.Folder, tr("لم يُرتَّب بريدك بعد", "Your mail is not organized yet"), tr("اضغط الزر لبدء ترتيب كل رسائلك.", "Tap the button to organize all your messages."))
             Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp)) {
                 Button(onClick = onOpenOrganize, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
@@ -115,9 +121,6 @@ private fun RealFolders(
                 }
             }
         } else {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tabs.size) { i -> FilterChip(selected = tab == i, onClick = { tab = i; selected.clear() }, label = { Text(tabs[i]) }) }
-            }
             when (tab) {
                 0 -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                     items(senders) { g ->

@@ -21,14 +21,14 @@ import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.ImapClient
 import com.mailsphere.app.data.OAuth
 import com.mailsphere.app.data.Providers
-import net.openid.appauth.AuthState
-import net.openid.appauth.AuthorizationException
-import net.openid.appauth.AuthorizationResponse
-import net.openid.appauth.AuthorizationService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.mail.AuthenticationFailedException
+import net.openid.appauth.AuthState
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
 
 @Composable
 fun AddAccountScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenGuide: () -> Unit) {
@@ -59,18 +59,18 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenGuide: () -> 
             val state = AuthState(resp, ex)
             service.performTokenRequest(resp.createTokenExchangeRequest()) { tokenResp, tokenEx ->
                 state.update(tokenResp, tokenEx)
-                val email = OAuth.emailFromIdToken(tokenResp?.idToken)
+                val email2 = OAuth.emailFromIdToken(tokenResp?.idToken)
                 val granted = tokenResp?.scope
                 val needed = if (provider == "google") "mail.google.com" else "IMAP.AccessAsUser"
-                if (tokenResp == null || email == null) {
+                if (tokenResp == null || email2 == null) {
                     signInError = if (tokenResp == null) (tokenEx?.errorDescription ?: tokenEx?.error ?: "error") else "noemail"
                     busy = false
                 } else if (granted != null && !granted.contains(needed)) {
                     signInError = "noscope"
                     busy = false
                 } else {
-                    val (host, port) = OAuth.imapHost(provider)
-                    AccountStore.add(ctx, Account(email.lowercase(), host, port, "", provider, state.jsonSerializeString()))
+                    val (host2, port2) = OAuth.imapHost(provider)
+                    AccountStore.add(ctx, Account(email2.lowercase(), host2, port2, "", provider, state.jsonSerializeString()))
                     busy = false
                     onDone()
                 }
@@ -94,7 +94,7 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenGuide: () -> 
     Column(Modifier.fillMaxSize().screenInsets(bottom = true)) {
         ScreenHeader(
             tr("إضافة حساب بريد", "Add email account"),
-            tr("اتصال مباشر بخادم بريدك (IMAP)", "Direct connection to your mail server (IMAP)"),
+            tr("اتصال مباشر بخادم بريدك", "Direct connection to your mail server"),
             onBack
         )
         Column(
@@ -166,8 +166,8 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenGuide: () -> 
             }
             if (unsupported) {
                 Text(
-                    tr("حسابات Outlook/Hotmail/Live لا تقبل كلمة مرور IMAP؛ تحتاج تسجيل دخول OAuth وسيُضاف في مرحلة لاحقة.",
-                        "Outlook/Hotmail/Live accounts no longer accept IMAP passwords; they need OAuth sign-in, which will come in a later phase."),
+                    tr("حسابات Outlook/Hotmail/Live لا تقبل كلمة مرور IMAP؛ استخدم زر «المتابعة بحساب Microsoft» أعلاه.",
+                        "Outlook/Hotmail/Live accounts no longer accept IMAP passwords; use the “Continue with Microsoft” button above."),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -209,7 +209,7 @@ fun AddAccountScreen(onBack: () -> Unit, onDone: () -> Unit, onOpenGuide: () -> 
                 else Text(tr("اختبار الاتصال وإضافة الحساب", "Test connection & add account"), fontWeight = FontWeight.Bold)
             }
             Text(
-                tr("تُحفظ بيانات الدخول مشفّرة على هذا الجهاز فقط، وتُجلب الرسائل مباشرة من خادم بريدك. لا يُرسل شيء إلينا.",
+                tr("تحفظ بيانات الدخول مشفّرة على هذا الجهاز فقط، وتُجلب الرسائل مباشرة من خادم بريدك. لا يُرسل شيء إلينا.",
                     "Credentials are stored encrypted on this device only, and messages are fetched directly from your mail server. Nothing is sent to us."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )

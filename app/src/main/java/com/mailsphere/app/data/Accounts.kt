@@ -26,7 +26,7 @@ object Providers {
             d == "gmail.com" || d == "googlemail.com" -> Preset("imap.gmail.com", 993)
             d.startsWith("yahoo.") || d == "ymail.com" -> Preset("imap.mail.yahoo.com", 993)
             d == "icloud.com" || d == "me.com" || d == "mac.com" -> Preset("imap.mail.me.com", 993)
-            // Microsoft no longer accepts password IMAP for personal accounts: needs OAuth (later phase).
+            // Microsoft no longer accepts password IMAP for personal accounts: needs OAuth.
             d in listOf("outlook.com", "hotmail.com", "live.com", "msn.com") -> Preset("outlook.office365.com", 993, supported = false)
             else -> null
         }

@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
-/** In-memory (session only) cache of fetched message headers shared by Folders / Organize screens. */
+/** In-memory (session only) cache of fetched message headers. */
 object MailRepo {
     var items by mutableStateOf<List<MailItem>>(emptyList())
         private set
@@ -61,12 +61,26 @@ object Organizer {
     )
     val other = Category("other", Bi("غير مصنّف", "Uncategorized"), Icons.Filled.Folder, Color(0xFF64748B), emptyList())
 
+    /** sender key -> category key chosen by the user (loaded from the database). */
+    @Volatile var overrides: Map<String, String> = emptyMap()
+
+    /** custom category key -> title (created by the user). */
+    @Volatile var custom: Map<String, String> = emptyMap()
+
+    fun allCategories(): List<Category> = categories + custom.map { (k, t) -> customCategory(k, t) } + other
+
+    private fun customCategory(key: String, title: String) =
+        Category(key, Bi(title, title), Icons.Filled.Folder, Color(0xFF8B5CF6), emptyList())
+
     fun categoryOf(m: MailItem): Category {
+        val chosen = overrides[senderKey(m)]
+        if (chosen != null) return byKey(chosen)
         val text = (m.senderAddress + " " + m.sender + " " + m.subject).lowercase()
         return categories.firstOrNull { c -> c.words.any { text.contains(it) } } ?: other
     }
 
-    fun byKey(key: String): Category = categories.firstOrNull { it.key == key } ?: other
+    fun byKey(key: String): Category =
+        categories.firstOrNull { it.key == key } ?: custom[key]?.let { customCategory(key, it) } ?: other
 
     private val freeMail = setOf(
         "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com",
@@ -93,26 +107,5 @@ object Organizer {
         if (m.dateMillis == 0L) return "0000-00"
         val c = Calendar.getInstance().apply { timeInMillis = m.dateMillis }
         return String.format("%04d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1)
-    }
-
-    fun senderGroups(items: List<MailItem>): List<Group> =
-        items.groupBy { senderKey(it) }
-            .map { (k, v) -> Group(k, senderLabel(k, v), v.size, v.count { it.unread }) }
-            .sortedByDescending { it.count }
-
-    fun categoryGroups(items: List<MailItem>): List<Group> =
-        items.groupBy { categoryOf(it).key }
-            .map { (k, v) -> Group(k, k, v.size, v.count { it.unread }) }
-            .sortedByDescending { it.count }
-
-    fun monthGroups(items: List<MailItem>): List<Group> =
-        items.groupBy { monthKey(it) }
-            .map { (k, v) -> Group(k, k, v.size, v.count { it.unread }) }
-            .sortedByDescending { it.key }
-
-    fun filter(items: List<MailItem>, type: String, key: String): List<MailItem> = when (type) {
-        "sender" -> items.filter { senderKey(it) == key }
-        "cat" -> items.filter { categoryOf(it).key == key }
-        else -> items.filter { monthKey(it) == key }
     }
 }

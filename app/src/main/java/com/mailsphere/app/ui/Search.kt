@@ -1,7 +1,5 @@
 package com.mailsphere.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,24 +14,29 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.mailsphere.app.data.AccountStore
+import com.mailsphere.app.data.Bi
 import com.mailsphere.app.data.Deleter
+import com.mailsphere.app.data.DemoData
+import com.mailsphere.app.data.DemoMail
 import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.Organizer
 import com.mailsphere.app.data.toDemoMail
-import androidx.compose.foundation.layout.imePadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalContext
-import com.mailsphere.app.data.DemoMail
-import com.mailsphere.app.data.Bi
-import com.mailsphere.app.data.DemoData
+
+@Composable
+fun SearchScreen(onBack: () -> Unit, onOpenMessage: (String, Long) -> Unit) {
+    val ctx = LocalContext.current
+    val hasAccounts = remember { AccountStore.list(ctx).isNotEmpty() }
+    if (hasAccounts) RealSearch(onBack, onOpenMessage) else DemoSearch(onBack)
+}
 
 @Composable
 private fun DemoSearch(onBack: () -> Unit) {
@@ -123,13 +126,6 @@ private fun DemoSearch(onBack: () -> Unit) {
 }
 
 @Composable
-fun SearchScreen(onBack: () -> Unit, onOpenMessage: (String, Long) -> Unit) {
-    val ctx = LocalContext.current
-    val hasAccounts = remember { AccountStore.list(ctx).isNotEmpty() }
-    if (hasAccounts) RealSearch(onBack, onOpenMessage) else DemoSearch(onBack)
-}
-
-@Composable
 private fun RealSearch(onBack: () -> Unit, onOpenMessage: (String, Long) -> Unit) {
     val ctx = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -171,7 +167,7 @@ private fun RealSearch(onBack: () -> Unit, onOpenMessage: (String, Long) -> Unit
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { FilterChip(selected = cat == null, onClick = { cat = null }, label = { Text(tr("كل التصنيفات", "All categories")) }) }
-                items(Organizer.categories + Organizer.other) { c ->
+                items(Organizer.allCategories()) { c ->
                     FilterChip(selected = cat == c.key, onClick = { cat = c.key }, label = { Text(c.title.t()) })
                 }
             }

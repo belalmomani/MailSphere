@@ -15,14 +15,14 @@ val hasReleaseKey = ksProps.containsKey("storeFile")
 
 android {
     namespace = "com.mailsphere.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.mailsphere.app"
         minSdk = 24
-        targetSdk = 35
-        versionCode = 16
-        versionName = "1.11.0"
+        targetSdk = 36
+        versionCode = 22
+        versionName = "1.16.0"
         resourceConfigurations += listOf("ar", "en")
         // OAuth redirect scheme used by AppAuth (Google + Microsoft sign-in)
         manifestPlaceholders["appAuthRedirectScheme"] = "com.mailsphere.app"
@@ -76,14 +76,14 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.navigation:navigation-compose:2.8.2")
-    // Start.io ads. Pinned: 5.4.0 requires a newer AGP/compileSdk than this project uses.
+    // Start.io ads. Pinned: 5.4.0 requires a newer AGP/compileSdk than the one this project was first built with.
     implementation("com.startapp:inapp-sdk:5.3.1")
-    // Phase 3: IMAP mail access + encrypted credential storage
+    // IMAP / SMTP + encrypted credential storage
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
-    // Phase 4: OAuth sign-in (Google / Microsoft)
+    // OAuth sign-in (Google / Microsoft)
     implementation("net.openid:appauth:0.11.1")
-    // Phase 12: background check for new mail
+    // Background check for new mail
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 }

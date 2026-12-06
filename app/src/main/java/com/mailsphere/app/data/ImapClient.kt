@@ -1,6 +1,8 @@
 package com.mailsphere.app.data
 
 import androidx.compose.ui.graphics.Color
+import com.sun.mail.imap.IMAPFolder
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -9,20 +11,19 @@ import java.util.Properties
 import javax.mail.FetchProfile
 import javax.mail.Flags
 import javax.mail.Folder
-import com.sun.mail.imap.IMAPFolder
-import java.io.File
+import javax.mail.Message
 import javax.mail.Multipart
 import javax.mail.Part
 import javax.mail.Session
+import javax.mail.Store
 import javax.mail.UIDFolder
+import javax.mail.internet.InternetAddress
 import javax.mail.internet.MimeMessage
 import javax.mail.internet.MimeUtility
-import javax.mail.Store
-import javax.mail.internet.InternetAddress
 
 data class MailItem(
     val sender: String, val subject: String, val dateMillis: Long, val unread: Boolean, val time: String,
-    val uid: Long = 0, val account: String = "", val senderAddress: String = ""
+    val uid: Long = 0, val account: String = "", val senderAddress: String = "", val folder: String = "INBOX"
 )
 
 data class MailBody(
@@ -42,7 +43,9 @@ fun MailItem.toDemoMail() = DemoMail(
     unread = if (unread) 1 else 0,
     color = Color(palette[sender.hashCode().mod(palette.size)]),
     account = account,
-    uid = uid
+    uid = uid,
+    folder = folder,
+    skey = Organizer.senderKey(this)
 )
 
 /** Blocking IMAP-over-SSL client. Call from a background dispatcher only. Never logs credentials. */
@@ -136,14 +139,14 @@ object ImapClient {
         }
     }
 
-    /** Fetches one message by IMAP UID (read-only: does not mark it as read). */
-    fun fetchBody(acc: Account, token: String?, uid: Long): MailBody {
+    /** Fetches one message by IMAP UID from any mailbox (read-only: does not mark it as read). */
+    fun fetchBody(acc: Account, token: String?, uid: Long, folder: String = "INBOX"): MailBody {
         val store = connect(acc, token)
         try {
-            val inbox = store.getFolder("INBOX")
-            inbox.open(Folder.READ_ONLY)
+            val box = store.getFolder(folder)
+            box.open(Folder.READ_ONLY)
             try {
-                val m = (inbox as UIDFolder).getMessageByUID(uid) ?: throw IllegalStateException("Message not found")
+                val m = (box as UIDFolder).getMessageByUID(uid) ?: throw IllegalStateException("Message not found")
                 val html = StringBuilder()
                 val text = StringBuilder()
                 val att = mutableListOf<String>()
@@ -166,12 +169,108 @@ object ImapClient {
                     dateMillis = date?.time ?: 0L
                 )
             } finally {
-                inbox.close(false)
+                box.close(false)
             }
         } finally {
             store.close()
         }
     }
+
+    // ---------- other mailboxes (Sent, Drafts, Archive, Spam, Trash...) ----------
+
+    data class FolderInfo(val fullName: String, val role: String)
+
+    private val roleOrder = listOf("inbox", "sent", "drafts", "archive", "all", "junk", "trash", "important", "flagged", "other")
+
+    fun roleOfName(name: String): String {
+        val n = name.lowercase()
+        return when {
+            n == "inbox" -> "inbox"
+            n.contains("sent") -> "sent"
+            n.contains("draft") -> "drafts"
+            n.contains("trash") || n.contains("deleted") || n.endsWith("bin") -> "trash"
+            n.contains("spam") || n.contains("junk") -> "junk"
+            n.contains("all mail") -> "all"
+            n.contains("archive") -> "archive"
+            n.contains("important") -> "important"
+            n.contains("starred") || n.contains("flagged") -> "flagged"
+            else -> "other"
+        }
+    }
+
+    /** Lists the real mailboxes of an account on the server (read-only). */
+    fun listFolders(acc: Account, token: String?): List<FolderInfo> {
+        val store = connect(acc, token)
+        try {
+            val all = store.defaultFolder.list("*")
+            val out = all.filter { (it.type and Folder.HOLDS_MESSAGES) != 0 }.map { f ->
+                val attrs = (f as? IMAPFolder)?.attributes?.map { it.lowercase() } ?: emptyList()
+                val role = when {
+                    f.fullName.equals("INBOX", ignoreCase = true) -> "inbox"
+                    "\\sent" in attrs -> "sent"
+                    "\\drafts" in attrs -> "drafts"
+                    "\\trash" in attrs -> "trash"
+                    "\\junk" in attrs -> "junk"
+                    "\\archive" in attrs -> "archive"
+                    "\\all" in attrs -> "all"
+                    "\\flagged" in attrs -> "flagged"
+                    "\\important" in attrs -> "important"
+                    else -> roleOfName(f.fullName)
+                }
+                FolderInfo(f.fullName, role)
+            }
+            return out.sortedBy { roleOrder.indexOf(it.role) }
+        } finally {
+            store.close()
+        }
+    }
+
+    /** One page (newest first) of any mailbox. skip = how many newest messages were already loaded. Returns (items, hasMore). */
+    fun fetchFolderPage(acc: Account, token: String?, folder: String, skip: Int, count: Int): Pair<List<MailItem>, Boolean> {
+        val store = connect(acc, token)
+        try {
+            val box = store.getFolder(folder)
+            box.open(Folder.READ_ONLY)
+            try {
+                val total = box.messageCount
+                val end = total - skip
+                if (end <= 0) return emptyList<MailItem>() to false
+                val start = maxOf(1, end - count + 1)
+                val msgs = box.getMessages(start, end)
+                val fp = FetchProfile()
+                fp.add(FetchProfile.Item.ENVELOPE)
+                fp.add(FetchProfile.Item.FLAGS)
+                fp.add(UIDFolder.FetchProfileItem.UID)
+                box.fetch(msgs, fp)
+                val uf = box as UIDFolder
+                val role = roleOfName(folder)
+                val showTo = role == "sent" || role == "drafts"
+                val items = msgs.reversed().map { m ->
+                    val who = if (showTo) m.getRecipients(Message.RecipientType.TO)?.firstOrNull() as? InternetAddress
+                    else m.from?.firstOrNull() as? InternetAddress
+                    val date: Date? = m.sentDate ?: m.receivedDate
+                    MailItem(
+                        sender = who?.personal?.takeIf { it.isNotBlank() } ?: who?.address ?: "?",
+                        subject = m.subject ?: "",
+                        dateMillis = date?.time ?: 0L,
+                        unread = !m.isSet(Flags.Flag.SEEN),
+                        time = formatTime(date),
+                        uid = uf.getUID(m),
+                        account = acc.email,
+                        senderAddress = who?.address ?: "",
+                        folder = folder
+                    )
+                }
+                return items to (start > 1)
+            } finally {
+                box.close(false)
+            }
+        } finally {
+            store.close()
+        }
+    }
+
+    // ---------- indexing (all INBOX headers into the local database) ----------
 
     /** Indexes every INBOX message with UID greater than the last stored one (oldest first, chunks of 300). */
     fun syncAccount(
@@ -219,6 +318,8 @@ object ImapClient {
             store.close()
         }
     }
+
+    // ---------- move to Trash ----------
 
     private fun findTrash(store: Store): Folder? {
         val all = store.defaultFolder.list("*")
@@ -268,6 +369,8 @@ object ImapClient {
             store.close()
         }
     }
+
+    // ---------- new mail check (used by the background worker) ----------
 
     /**
      * New messages in INBOX with UID greater than [last]. If [last] is 0 it only returns the current baseline UID
