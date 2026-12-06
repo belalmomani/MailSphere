@@ -221,9 +221,11 @@ fun MailSphereApp(themeMode: Int, onThemeMode: (Int) -> Unit) {
                     onAddAccount = { nav.navigate("addaccount") },
                     onOpenSearch = { nav.navigate("search") },
                     onOpenOrganize = { nav.navigate("organize") },
-                    onOpenImportant = { nav.navigate("important") }
+                    onOpenImportant = { nav.navigate("important") },
+                    onOpenSubscriptions = { nav.navigate("subscriptions") }
                 )
             }
+            composable("subscriptions") { SubscriptionsScreen(onBack = { nav.popBackStack() }) }
             composable("important") { ImportantSendersScreen(onBack = { nav.popBackStack() }) }
         }
     }

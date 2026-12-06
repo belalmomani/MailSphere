@@ -1,9 +1,9 @@
 App name (EN): MailSphere
 App name (AR): ميل سفير
 Package: com.mailsphere.app
-Version name: 1.16.0
-Build number (versionCode): 22
+Version name: 1.17.0
+Build number (versionCode): 23
 Build time: (filled automatically by the GitHub Actions build)
 Timezone: (filled automatically by the GitHub Actions build)
 Signing: (filled automatically by the GitHub Actions build)
-Changes: 1.16.0 - important / not important: per-message flag, per-sender rule (per account) with single-message exceptions, real Important filter, Important senders screen; move a sender to another category or a new custom category. 1.15.0 - category folders now list senders by name (category > sender > year > month); "Sign out" keeps your organized data so signing in again restores everything, with a separate option to delete the account data from the device. 1.14.0 - full project rebuilt; opens the inbox directly when an account exists; targets Android 16 (API 36); builds an AAB; privacy policy link in Settings. Includes all earlier work: unified inbox, Google/Microsoft OAuth, IMAP app-password accounts, read/reply/forward/send, local header index with sender/year/month folders, attachments vault, search, safe delete (to Trash), phishing indicators, follow-up flag, new-mail notifications, other mailboxes, Start.io ads (TEST mode).
+Changes: 1.17.0 - mute notifications per sender (from inside a message or from the new Newsletters & muted senders screen); newsletter senders listed with a mute switch; muted senders no longer trigger new-mail notifications. 1.16.0 - 1.16.0 - important / not important: per-message flag, per-sender rule (per account) with single-message exceptions, real Important filter, Important senders screen; move a sender to another category or a new custom category. 1.15.0 - category folders now list senders by name (category > sender > year > month); "Sign out" keeps your organized data so signing in again restores everything, with a separate option to delete the account data from the device. 1.14.0 - full project rebuilt; opens the inbox directly when an account exists; targets Android 16 (API 36); builds an AAB; privacy policy link in Settings. Includes all earlier work: unified inbox, Google/Microsoft OAuth, IMAP app-password accounts, read/reply/forward/send, local header index with sender/year/month folders, attachments vault, search, safe delete (to Trash), phishing indicators, follow-up flag, new-mail notifications, other mailboxes, Start.io ads (TEST mode).

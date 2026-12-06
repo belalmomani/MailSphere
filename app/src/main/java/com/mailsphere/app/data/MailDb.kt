@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * Local index of message HEADERS only (sender, subject, date, unread flag) in app-private storage.
  * Message bodies are never stored. Rows are removed when the account is removed.
  */
-class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_index.db", null, 4) {
+class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_index.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -22,6 +22,11 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
         createAttachments(db)
         createFollowups(db)
         createImportance(db)
+        createMuted(db)
+    }
+
+    private fun createMuted(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS muted (skey TEXT PRIMARY KEY, label TEXT)")
     }
 
     private fun createImportance(db: SQLiteDatabase) {
@@ -53,6 +58,7 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
         }
         if (oldVersion < 3) createFollowups(db)
         if (oldVersion < 4) createImportance(db)
+        if (oldVersion < 5) createMuted(db)
     }
 
     private fun col(type: String) = if (type == "cat") "cat" else "skey"
@@ -190,6 +196,35 @@ class MailDb private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "mail_ind
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+    }
+
+    // ---------- muted senders: no new-mail notification for them (mail itself is untouched) ----------
+
+    fun mutedKeys(): Set<String> =
+        readableDatabase.rawQuery("SELECT skey FROM muted", null).use {
+            val out = HashSet<String>()
+            while (it.moveToNext()) out.add(it.getString(0) ?: "")
+            out
+        }
+
+    /** (senderKey, label) pairs, by label. */
+    fun mutedList(): List<Pair<String, String>> =
+        readableDatabase.rawQuery("SELECT skey, label FROM muted ORDER BY label", null).use {
+            val out = mutableListOf<Pair<String, String>>()
+            while (it.moveToNext()) out.add((it.getString(0) ?: "") to (it.getString(1) ?: ""))
+            out
+        }
+
+    fun isMuted(skey: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM muted WHERE skey=?", arrayOf(skey)).use { it.moveToFirst() }
+
+    fun setMuted(skey: String, label: String, on: Boolean) {
+        if (on) {
+            val cv = ContentValues().apply { put("skey", skey); put("label", label) }
+            writableDatabase.insertWithOnConflict("muted", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        } else {
+            writableDatabase.delete("muted", "skey=?", arrayOf(skey))
         }
     }
 

@@ -47,6 +47,7 @@ fun MessageScreen(email: String, uid: Long, folder: String, onBack: () -> Unit, 
     var followed by remember { mutableStateOf(false) }
     var forced by remember { mutableStateOf<Int?>(null) }
     var ruleOn by remember { mutableStateOf(false) }
+    var mutedOn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val flow = rememberDeleteFlow { err -> if (err == null) onBack() }
     val thisMessageLabel = tr("هذه الرسالة", "this message")
@@ -73,6 +74,7 @@ fun MessageScreen(email: String, uid: Long, folder: String, onBack: () -> Unit, 
         withContext(Dispatchers.IO) {
             val db = MailDb.get(ctx)
             ruleOn = db.isRule(email, sk)
+            mutedOn = db.isMuted(sk)
             forced = db.forcedFlag(email, uid)
         }
     }
@@ -178,6 +180,11 @@ fun MessageScreen(email: String, uid: Long, folder: String, onBack: () -> Unit, 
                             scope.launch { withContext(Dispatchers.IO) { MailDb.get(ctx).setRule(email, sKey, sLabel, on); Deleter.touch() } }
                         }) { Text(if (ruleOn) tr("إلغاء: المرسل مهم", "Undo: sender is important") else tr("كل رسائل المرسل مهمة", "Sender is always important")) }
                     }
+                    OutlinedButton(onClick = {
+                        val on = !mutedOn
+                        mutedOn = on
+                        scope.launch { withContext(Dispatchers.IO) { MailDb.get(ctx).setMuted(sKey, sLabel, on) } }
+                    }) { Text(if (mutedOn) tr("إلغاء كتم إشعارات المرسل", "Unmute sender notifications") else tr("كتم إشعارات هذا المرسل", "Mute this sender's notifications")) }
                     if (b.html != null && !loadImages) {
                         Spacer(Modifier.height(8.dp))
                         Row(

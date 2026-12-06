@@ -38,7 +38,8 @@ fun SettingsScreen(
     onAddAccount: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenOrganize: () -> Unit,
-    onOpenImportant: () -> Unit
+    onOpenImportant: () -> Unit,
+    onOpenSubscriptions: () -> Unit
 ) {
     val isAr = LocalConfiguration.current.locales[0].language == "ar"
     val ctx = LocalContext.current
@@ -74,6 +75,8 @@ fun SettingsScreen(
         SettingRow(Icons.Filled.Search, tr("البحث المتقدم", "Advanced search"), null, onOpenSearch)
         SettingRow(Icons.Filled.AutoAwesome, tr("رتّب بريدي بالكامل", "Organize my whole mail"), null, onOpenOrganize)
         SettingRow(Icons.Filled.Star, tr("المرسلون المهمون", "Important senders"), tr("قواعد: مرسلون تُعدّ رسائلهم مهمة دائمًا", "Rules: senders whose messages are always important"), onOpenImportant)
+
+        SettingRow(Icons.Filled.NotificationsOff, tr("النشرات والجهات المكتومة", "Newsletters & muted senders"), tr("اكتم إشعارات جهة أو نشرة بريدية", "Mute notifications for a sender or newsletter"), onOpenSubscriptions)
 
         SectionLabel(tr("اللغة", "Language"))
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -5,7 +5,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.mailsphere.app.data.AccountStore
 import com.mailsphere.app.data.ImapClient
+import com.mailsphere.app.data.MailDb
 import com.mailsphere.app.data.MailItem
+import com.mailsphere.app.data.Organizer
 import com.mailsphere.app.data.OAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +31,10 @@ class NewMailWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 // network or auth problem: skip this round, try again next period
             }
         }
-        if (unread.isNotEmpty()) NotifyManager.show(app, unread.sortedByDescending { it.dateMillis })
+        // Muted senders never trigger a notification (their mail still arrives normally).
+        val muted = withContext(Dispatchers.IO) { MailDb.get(app).mutedKeys() }
+        val shown = if (muted.isEmpty()) unread else unread.filter { Organizer.senderKey(it) !in muted }
+        if (shown.isNotEmpty()) NotifyManager.show(app, shown.sortedByDescending { it.dateMillis })
         return Result.success()
     }
 }

@@ -21,8 +21,8 @@ android {
         applicationId = "com.mailsphere.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 22
-        versionName = "1.16.0"
+        versionCode = 23
+        versionName = "1.17.0"
         resourceConfigurations += listOf("ar", "en")
         // OAuth redirect scheme used by AppAuth (Google + Microsoft sign-in)
         manifestPlaceholders["appAuthRedirectScheme"] = "com.mailsphere.app"
